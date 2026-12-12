@@ -1,4 +1,6 @@
 import { analyzePublicRepository } from "@/lib/analyzer/analyze-repository";
+import { unauthorizedResponse } from "@/lib/auth/http";
+import { getSession } from "@/lib/auth/session";
 import { toPublicError } from "@/lib/errors";
 import { parseRepositoryUrl } from "@/lib/github/parse-repository-url";
 import type { AnalyzeStreamEvent } from "@/lib/types";
@@ -11,6 +13,9 @@ function line(event: AnalyzeStreamEvent): Uint8Array {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const session = await getSession();
+  if (!session) return unauthorizedResponse();
+
   let body: unknown;
   try {
     body = await request.json();

@@ -8,6 +8,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+import type { AuthUser } from "@/lib/auth/types";
+import { UserMenu } from "./auth/user-menu";
 import { LensMark } from "./lens-mark";
 
 interface TopNavProps {
@@ -18,6 +20,7 @@ interface TopNavProps {
   canSearch: boolean;
   onOpenSearch: () => void;
   urlError: string | null;
+  user: AuthUser;
 }
 
 export function TopNav({
@@ -28,6 +31,7 @@ export function TopNav({
   canSearch,
   onOpenSearch,
   urlError,
+  user,
 }: TopNavProps) {
   return (
     <header className="top-nav">
@@ -104,6 +108,7 @@ export function TopNav({
           <ShieldCheck size={12} aria-hidden />
           <span>Deterministic</span>
         </div>
+        <UserMenu user={user} />
       </div>
     </header>
   );

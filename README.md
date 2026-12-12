@@ -10,6 +10,7 @@ Paste a repository URL, watch deterministic analysis stream in, then explore how
 
 - **Real dependency graphs** — `import`, `export … from`, `require()`, dynamic `import()`, `import type`, and `import x = require()` are extracted with the TypeScript compiler API.
 - **No AI, no guessing** — analysis is deterministic and runs server-side; there are no model calls or fabricated edges.
+- **Google-authenticated access** — OAuth 2.0 with PKCE, encrypted HTTP-only sessions, optional email/domain allowlists, and a clear setup screen when credentials are missing.
 - **3D explorer** — orbit, pan, zoom, select files, highlight dependencies and dependents, focus the camera, and auto-orbit.
 - **Developer-tool UI** — language filters, fuzzy search, entry-point and module grouping, connection stats, and keyboard shortcuts.
 - **Read-only source inspector** — syntax-highlighted preview fetched on demand from GitHub, plus one-click navigation across dependencies and dependents.
@@ -21,12 +22,15 @@ Paste a repository URL, watch deterministic analysis stream in, then explore how
 - Node.js **20.9 or newer** (Next.js 16 requirement)
 - npm 10+
 - A modern browser with WebGL 2
+- A Google OAuth **Web application** client (see [Google authentication](docs/AUTHENTICATION.md))
 
 ## Quick start
 
 ```bash
 npm install
-cp .env.example .env.local   # optional
+cp .env.example .env.local
+# Fill in GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and AUTH_SECRET.
+# Full Google Cloud setup: docs/AUTHENTICATION.md
 npm run dev
 ```
 
@@ -36,7 +40,7 @@ Open <http://localhost:3000> and paste a repository URL, for example:
 https://github.com/expressjs/express
 ```
 
-LegacyLens works without a GitHub token. A token only raises GitHub's API rate limit and is recommended for repeated analyses.
+LegacyLens requires Google sign-in. A GitHub token is optional; it only raises GitHub's API rate limit and is recommended for repeated analyses. If authentication is not configured yet, `/login` shows exactly which environment variables are missing.
 
 ```bash
 npm test        # Vitest unit tests
@@ -48,10 +52,22 @@ npm start       # serve the production build
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
+| `GOOGLE_CLIENT_ID` | Yes | — | Google OAuth web client ID. |
+| `GOOGLE_CLIENT_SECRET` | Yes | — | Google OAuth web client secret. Server-only. |
+| `AUTH_SECRET` | Yes | — | Random value of 32+ characters used to encrypt sessions and OAuth state. |
+| `AUTH_URL` | No | Request origin | Canonical public origin. Set this in production, especially behind a proxy or custom domain. |
+| `AUTH_ALLOWED_EMAILS` | No | — | Comma-separated exact email allowlist. When set, only matching accounts can sign in. |
+| `AUTH_ALLOWED_DOMAINS` | No | — | Comma-separated email domain allowlist. When set, only matching accounts can sign in. |
 | `GITHUB_TOKEN` | No | — | Raises the GitHub API/raw-content rate limit. No scopes are needed for public repositories. |
 | `LEGACYLENS_MAX_ARCHIVE_MB` | No | `60` | Maximum repository ZIP size accepted from GitHub. |
 
-Copy `.env.example` to `.env.local` and fill in values. Never commit real tokens.
+Copy `.env.example` to `.env.local` and fill in values. Never commit real tokens or `AUTH_SECRET`.
+
+### Google authentication
+
+LegacyLens uses Google OAuth 2.0 with PKCE and an encrypted, HTTP-only session cookie. Google access and refresh tokens are never stored. Sessions last seven days; signing out clears the cookie in the current browser.
+
+The full setup, redirect URI, allowlists, and edge-case behavior are documented in [Google authentication](docs/AUTHENTICATION.md).
 
 ## How analysis works
 
@@ -70,21 +86,26 @@ Source previews are fetched separately from `raw.githubusercontent.com` (with an
 ```text
 src/
   app/                     Next.js App Router pages and API routes
+    login/page.tsx         Google sign-in screen and setup guidance
     api/analyze/route.ts   Streaming NDJSON analysis endpoint
     api/source/route.ts    Read-only source preview endpoint
+    api/auth/              OAuth start, callback, and sign-out routes
   components/
+    auth/                  Google button, user menu, account state
     graph/                 3D scene, layout, filters, canvas
     inspector/             File inspector and syntax-highlighted preview
     search/                Command-style file search
     *.tsx                  App shell, navigation, empty/error states
   lib/
     analyzer/              Import parsing, resolver, graph construction
+    auth/                  OAuth, PKCE, encrypted sessions, allowlists
     github/                URL parsing, archive download, metadata
     constants.ts           Languages, limits, exclusions
     types.ts               Shared contracts
     utils.ts               Formatting, adjacency, class helpers
   lib/__tests__/           Vitest unit tests
 docs/
+  AUTHENTICATION.md
   SUPPORTED-FILES.md
   LIMITATIONS.md
 ```
@@ -106,7 +127,8 @@ Key stack: Next.js 16 (App Router), React 19, TypeScript 5.9, Tailwind CSS 4, Re
 - repository URL parsing, including shorthand, `.git`, decoded, and `/tree/` inputs;
 - import extraction for static, re-export, CommonJS, dynamic, type-only, and self imports;
 - path resolution, extension substitution, aliases, `baseUrl`, and traversal rejection;
-- end-to-end graph construction from an in-memory file set (nodes, edges, groups, stats, warnings, progress).
+- end-to-end graph construction from an in-memory file set (nodes, edges, groups, stats, warnings, progress);
+- authentication helpers: session sealing and expiry, OAuth state and PKCE, open-redirect rejection, profile/allowlist validation, and missing-config reporting.
 
 ## Limits at a glance
 
@@ -125,9 +147,10 @@ Repositories above these limits still load with an explicit warning when possibl
 ## Privacy
 
 - Only **public** GitHub repositories are supported.
-- No accounts, tokens, analytics, or third-party AI services are involved.
+- Google sign-in is required. LegacyLens receives only the verified email, display name, stable Google subject, and Google-hosted avatar needed for the session.
+- Google access and refresh tokens are never stored, and there are no analytics or third-party AI services.
 - Code is downloaded and analyzed in memory on the server; source text is not written to disk or a database.
-- GitHub credentials, if configured, stay in the server environment.
+- GitHub credentials and the Google client secret stay in the server environment.
 
 ## License
 

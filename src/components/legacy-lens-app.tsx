@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { AuthUser } from "@/lib/auth/types";
 import type {
   AnalysisProgress,
   AnalysisResult,
@@ -33,7 +34,7 @@ function getActiveLanguages(result: AnalysisResult): Set<FileLanguage> {
   );
 }
 
-export function LegacyLensApp() {
+export function LegacyLensApp({ user }: { user: AuthUser }) {
   const [repositoryUrl, setRepositoryUrl] = useState("");
   const [phase, setPhase] = useState<AppPhase>("idle");
   const [progress, setProgress] = useState<AnalysisProgress | null>(null);
@@ -147,6 +148,11 @@ export function LegacyLensApp() {
           body: JSON.stringify({ repositoryUrl: parsed.repository.canonicalUrl }),
           signal: controller.signal,
         });
+
+        if (response.status === 401) {
+          window.location.assign("/login?error=session_expired&next=%2F");
+          return;
+        }
 
         if (!response.ok) {
           let message = `The analysis request failed (${response.status}).`;
@@ -317,6 +323,7 @@ export function LegacyLensApp() {
         canSearch={Boolean(result) && phase === "ready"}
         onOpenSearch={() => setSearchOpen(true)}
         urlError={urlError}
+        user={user}
       />
 
       {result && phase === "ready" ? (

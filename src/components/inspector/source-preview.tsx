@@ -127,6 +127,10 @@ export function SourcePreview({
         const response = await fetch(`/api/source?${params.toString()}`, {
           signal,
         });
+        if (response.status === 401) {
+          window.location.assign("/login?error=session_expired&next=%2F");
+          return;
+        }
         const data: unknown = await response.json();
         if (!response.ok) {
           throw new Error(friendlyError(data, response.status));

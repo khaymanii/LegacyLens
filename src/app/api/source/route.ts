@@ -1,3 +1,5 @@
+import { unauthorizedResponse } from "@/lib/auth/http";
+import { getSession } from "@/lib/auth/session";
 import { LIMITS, languageForPath, isSupportedPath } from "@/lib/constants";
 import { LegacyLensError, toPublicError } from "@/lib/errors";
 import type { SourceResponse } from "@/lib/types";
@@ -108,6 +110,9 @@ async function fetchFromContentsApi(
 }
 
 export async function GET(request: Request): Promise<Response> {
+  const session = await getSession();
+  if (!session) return unauthorizedResponse();
+
   try {
     const url = new URL(request.url);
     const owner = url.searchParams.get("owner")?.trim() ?? "";
