@@ -4,7 +4,7 @@ LegacyLens uses PostgreSQL for Google user records and server-side sessions. Rep
 
 ## Local development
 
-The repository includes a Compose service with development-only credentials. It publishes PostgreSQL on host port **5433** so it can coexist with a local PostgreSQL server already using 5432.
+The repository includes a Compose service with development-only credentials. It publishes PostgreSQL on host port **55432** so it can coexist with a local PostgreSQL server already using 5432.
 
 ```bash
 docker compose up -d
@@ -14,7 +14,7 @@ npm run db:setup
 `.env.example` already points at it:
 
 ```dotenv
-DATABASE_URL=postgres://legacylens:legacylens@localhost:5433/legacylens
+DATABASE_URL=postgres://legacylens:legacylens@localhost:55432/legacylens
 ```
 
 The credentials are intentionally simple and are only appropriate for local development. To use an existing PostgreSQL server, replace `DATABASE_URL` with your own connection string and run `npm run db:setup` once.
