@@ -18,6 +18,7 @@ import {
 import { getAuthErrorMessage } from "@/lib/auth/errors";
 import { getSession } from "@/lib/auth/session";
 import { safeNextPath } from "@/lib/auth/url";
+import { checkDatabase } from "@/lib/db/pool";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -48,6 +49,7 @@ export default async function LoginPage({
   if (session) redirect(next);
 
   const config = getAuthConfig();
+  const databaseReady = config.ok ? await checkDatabase() : false;
   const origin = getOriginFromHeaders(await headers());
   const redirectUri = getRedirectUri(origin);
   const googleHref = `/api/auth/google?next=${encodeURIComponent(next)}`;
@@ -89,11 +91,29 @@ export default async function LoginPage({
         ) : null}
 
         {config.ok ? (
-          <a className="google-button" href={googleHref}>
-            <GoogleMark className="h-5 w-5 shrink-0" />
-            <span>Continue with Google</span>
-            <ArrowRight size={15} aria-hidden="true" />
-          </a>
+          databaseReady ? (
+            <a className="google-button" href={googleHref}>
+              <GoogleMark className="h-5 w-5 shrink-0" />
+              <span>Continue with Google</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </a>
+          ) : (
+            <div className="login-setup">
+              <div className="login-setup-title">
+                <AlertTriangle size={13} aria-hidden="true" />
+                Authentication database unavailable
+              </div>
+              <p>
+                LegacyLens could not reach the session database. Check{" "}
+                <code>DATABASE_URL</code>, make sure PostgreSQL is running,
+                then apply the schema:
+              </p>
+              <code className="login-code">npm run db:setup</code>
+              <p className="login-setup-note">
+                Reload this page after fixing the connection.
+              </p>
+            </div>
+          )
         ) : (
           <div className="login-setup">
             <div className="login-setup-title">
@@ -115,7 +135,8 @@ export default async function LoginPage({
             <p>Use this exact authorized redirect URI in Google Cloud:</p>
             <code className="login-code">{redirectUri}</code>
             <p className="login-setup-note">
-              Full setup instructions are in <code>docs/AUTHENTICATION.md</code>.
+              Full setup instructions are in{" "}
+              <code>docs/AUTHENTICATION.md</code>.
             </p>
           </div>
         )}
@@ -130,7 +151,7 @@ export default async function LoginPage({
       </section>
 
       <p className="login-foot">
-        Only your name, email, and profile photo are used for this session.
+        Only your Google profile and session metadata are stored.
       </p>
     </main>
   );

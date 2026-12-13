@@ -8,10 +8,11 @@ import {
   OAUTH_COOKIE_PATH,
   OAUTH_COOKIE_PREFIX,
 } from "@/lib/auth/oauth-state";
+import { deleteSession } from "@/lib/auth/session";
 import {
   expiredSessionCookieOptions,
   SESSION_COOKIE,
-} from "@/lib/auth/session-token";
+} from "@/lib/auth/session-cookie";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     response.headers.set("Cache-Control", "no-store");
     return response;
   }
+
+  await deleteSession(request.cookies.get(SESSION_COOKIE)?.value);
 
   const response = NextResponse.redirect(new URL("/login", origin), 303);
   response.cookies.set({

@@ -3,6 +3,8 @@ import type { AuthErrorCode } from "./types";
 export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   configuration:
     "Google sign-in is not configured on this server. Add the required environment variables and restart LegacyLens.",
+  database:
+    "The authentication database is unavailable. Check DATABASE_URL, make sure PostgreSQL is running, and run npm run db:setup.",
   access_denied: "Sign-in was cancelled. You can try again when you are ready.",
   invalid_request:
     "Google sent an incomplete sign-in response. Please try again.",

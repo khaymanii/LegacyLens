@@ -14,6 +14,7 @@ import {
 } from "@/lib/auth/oauth-state";
 import { getSession } from "@/lib/auth/session";
 import { safeNextPath } from "@/lib/auth/url";
+import { checkDatabase } from "@/lib/db/pool";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +28,17 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const response = NextResponse.redirect(
       new URL(
         `/login?error=configuration&next=${encodeURIComponent(next)}`,
+        origin,
+      ),
+    );
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
+
+  if (!(await checkDatabase())) {
+    const response = NextResponse.redirect(
+      new URL(
+        `/login?error=database&next=${encodeURIComponent(next)}`,
         origin,
       ),
     );

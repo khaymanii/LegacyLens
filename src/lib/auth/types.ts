@@ -10,13 +10,6 @@ export interface Session {
   expiresAt: number;
 }
 
-export interface SessionPayload {
-  v: 1;
-  user: AuthUser;
-  iat: number;
-  exp: number;
-}
-
 export interface OAuthStatePayload {
   v: 1;
   nonce: string;
@@ -41,6 +34,7 @@ export type AuthConfigResult =
 
 export type AuthErrorCode =
   | "configuration"
+  | "database"
   | "access_denied"
   | "invalid_request"
   | "invalid_state"

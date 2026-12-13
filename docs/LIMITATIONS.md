@@ -29,8 +29,9 @@ LegacyLens is an MVP for exploring JavaScript/TypeScript dependency shape. It is
 
 ## Product scope
 
-- Google sign-in is required. There are no saved graphs, roles, teams, sharing, collaboration, billing, or persistence. Reloading the page clears the current graph.
-- Sessions are encrypted, self-contained cookies that last **7 days**. Signing out clears the current browser but cannot revoke sessions on other devices; rotate `AUTH_SECRET` to invalidate all sessions. See [Google authentication](AUTHENTICATION.md).
+- Google sign-in is required. There are no saved graphs, roles, teams, sharing, collaboration, billing, or repository persistence. Reloading the page clears the current graph.
+- Users and sessions are stored in PostgreSQL. Sessions last **7 days**; signing out deletes the current session row, while other devices keep their own sessions. Delete a user's rows to revoke all of them. See [Google authentication](AUTHENTICATION.md) and [Database](DATABASE.md).
+- Sign-in and session validation require PostgreSQL. If the database is unavailable, `/login` shows a database setup panel and existing sessions cannot be verified.
 - Users must allow cookies for the OAuth state cookie and session. Blocking cookies prevents sign-in.
 - No runtime tracing, profiling, test coverage overlay, or 3D city/building metaphors.
 - No AI-generated summaries or recommendations. Every relationship must be traceable to a parsed import.

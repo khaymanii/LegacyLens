@@ -17,13 +17,14 @@ import {
   readOAuthState,
   verifyOAuthState,
 } from "@/lib/auth/oauth-state";
+import { createSessionForUser } from "@/lib/auth/session";
 import {
-  createSessionToken,
   SESSION_COOKIE,
   sessionCookieOptions,
-} from "@/lib/auth/session-token";
+} from "@/lib/auth/session-cookie";
 import type { AuthErrorCode } from "@/lib/auth/types";
 import { safeNextPath } from "@/lib/auth/url";
+import { checkDatabase, DatabaseError } from "@/lib/db/pool";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,6 +70,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const code = params.get("code");
   if (!code) return fail("invalid_request", next);
+  if (!(await checkDatabase())) return fail("database", next);
 
   try {
     const { accessToken } = await exchangeGoogleCode({
@@ -79,15 +81,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     });
     const profile = await fetchGoogleProfile(accessToken);
     const user = createUserFromGoogleProfile(profile, configResult.config);
-    const sessionToken = createSessionToken(
-      user,
-      configResult.config.sessionSecret,
-    );
+    const { token } = await createSessionForUser(user);
 
     const response = NextResponse.redirect(new URL(next, origin));
     response.cookies.set({
       name: SESSION_COOKIE,
-      value: sessionToken,
+      value: token,
       ...sessionCookieOptions(origin),
     });
     clearStateCookie(response, cookieName, origin);
@@ -95,8 +94,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return response;
   } catch (error) {
     const code =
-      error instanceof AuthError ? error.code : "auth_failed";
-    if (!(error instanceof AuthError)) {
+      error instanceof AuthError
+        ? error.code
+        : error instanceof DatabaseError
+          ? "database"
+          : "auth_failed";
+    if (!(error instanceof AuthError) && !(error instanceof DatabaseError)) {
       console.error("[legacylens] unexpected Google auth error", error);
     }
     return fail(code, next);

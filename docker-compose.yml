@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: legacylens-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: legacylens
+      POSTGRES_USER: legacylens
+      POSTGRES_PASSWORD: legacylens
+    ports:
+      - "5433:5432"
+    volumes:
+      - legacylens-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U legacylens -d legacylens"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  legacylens-postgres-data:

@@ -1,3 +1,5 @@
+import { getDatabaseUrl } from "@/lib/db/config";
+
 import type { AuthConfig, AuthConfigResult } from "./types";
 import { isEmailAddress } from "./validation";
 
@@ -65,6 +67,7 @@ export function getAuthConfig(
   if (!clientId) missing.push("GOOGLE_CLIENT_ID");
   if (!clientSecret) missing.push("GOOGLE_CLIENT_SECRET");
   if (!sessionSecret) missing.push("AUTH_SECRET");
+  if (!getDatabaseUrl(env)) missing.push("DATABASE_URL");
   if (rawAuthUrl && !configuredOrigin) missing.push("AUTH_URL");
 
   // Fail closed when an allowlist is present but contains a typo. Silently

@@ -10,7 +10,7 @@ Paste a repository URL, watch deterministic analysis stream in, then explore how
 
 - **Real dependency graphs** — `import`, `export … from`, `require()`, dynamic `import()`, `import type`, and `import x = require()` are extracted with the TypeScript compiler API.
 - **No AI, no guessing** — analysis is deterministic and runs server-side; there are no model calls or fabricated edges.
-- **Google-authenticated access** — OAuth 2.0 with PKCE, encrypted HTTP-only sessions, optional email/domain allowlists, and a clear setup screen when credentials are missing.
+- **Google-authenticated access** — OAuth 2.0 with PKCE, PostgreSQL-backed HTTP-only sessions, optional email/domain allowlists, and a clear setup screen when credentials or the database are missing.
 - **3D explorer** — orbit, pan, zoom, select files, highlight dependencies and dependents, focus the camera, and auto-orbit.
 - **Developer-tool UI** — language filters, fuzzy search, entry-point and module grouping, connection stats, and keyboard shortcuts.
 - **Read-only source inspector** — syntax-highlighted preview fetched on demand from GitHub, plus one-click navigation across dependencies and dependents.
@@ -21,6 +21,7 @@ Paste a repository URL, watch deterministic analysis stream in, then explore how
 
 - Node.js **20.9 or newer** (Next.js 16 requirement)
 - npm 10+
+- PostgreSQL **14 or newer**, or Docker for the included local Compose service
 - A modern browser with WebGL 2
 - A Google OAuth **Web application** client (see [Google authentication](docs/AUTHENTICATION.md))
 
@@ -30,6 +31,11 @@ Paste a repository URL, watch deterministic analysis stream in, then explore how
 npm install
 cp .env.example .env.local
 # Fill in GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and AUTH_SECRET.
+# DATABASE_URL defaults to the local Docker Compose database.
+
+docker compose up -d   # start local PostgreSQL; skip if you have your own
+npm run db:setup       # create the users and sessions tables
+
 # Full Google Cloud setup: docs/AUTHENTICATION.md
 npm run dev
 ```
@@ -54,7 +60,11 @@ npm start       # serve the production build
 | --- | --- | --- | --- |
 | `GOOGLE_CLIENT_ID` | Yes | — | Google OAuth web client ID. |
 | `GOOGLE_CLIENT_SECRET` | Yes | — | Google OAuth web client secret. Server-only. |
-| `AUTH_SECRET` | Yes | — | Random value of 32+ characters used to encrypt sessions and OAuth state. |
+| `DATABASE_URL` | Yes | — | PostgreSQL connection string for users and sessions. Append `?sslmode=require` for hosted providers that require TLS. |
+| `AUTH_SECRET` | Yes | — | Random value of 32+ characters used to encrypt short-lived OAuth state. |
+| `DATABASE_SSL` | No | `false` | Set to `true` to enable TLS when it is not already enabled by `sslmode`. |
+| `DATABASE_SSL_REJECT_UNAUTHORIZED` | No | `true` | Set to `false` only for a provider whose CA is not in the trust store. |
+| `DATABASE_POOL_MAX` | No | `10` | Maximum PostgreSQL pool connections per server process. |
 | `AUTH_URL` | No | Request origin | Canonical public origin. Set this in production, especially behind a proxy or custom domain. |
 | `AUTH_ALLOWED_EMAILS` | No | — | Comma-separated exact email allowlist. When set, only matching accounts can sign in. |
 | `AUTH_ALLOWED_DOMAINS` | No | — | Comma-separated email domain allowlist. When set, only matching accounts can sign in. |
@@ -65,9 +75,9 @@ Copy `.env.example` to `.env.local` and fill in values. Never commit real tokens
 
 ### Google authentication
 
-LegacyLens uses Google OAuth 2.0 with PKCE and an encrypted, HTTP-only session cookie. Google access and refresh tokens are never stored. Sessions last seven days; signing out clears the cookie in the current browser.
+LegacyLens uses Google OAuth 2.0 with PKCE and an opaque, HTTP-only session cookie. Users and sessions are stored in PostgreSQL; the browser cookie contains only a random session token, and only its SHA-256 hash is stored in the database. Google access and refresh tokens are never stored. Sessions last seven days, and signing out deletes the session row so other devices remain unaffected while the current session is revoked server-side.
 
-The full setup, redirect URI, allowlists, and edge-case behavior are documented in [Google authentication](docs/AUTHENTICATION.md).
+The full setup, redirect URI, allowlists, and edge-case behavior are documented in [Google authentication](docs/AUTHENTICATION.md). Schema, operations, and production notes are in [Database](docs/DATABASE.md).
 
 ## How analysis works
 
@@ -79,7 +89,7 @@ The full setup, redirect URI, allowlists, and edge-case behavior are documented 
 6. **Build the graph**, merge duplicate relationships, score nodes when the graph exceeds the node cap, and emit warnings for unsupported or truncated inputs.
 7. **Stream progress** back as newline-delimited JSON; the browser renders the graph as soon as the result arrives.
 
-Source previews are fetched separately from `raw.githubusercontent.com` (with an API fallback) only when you open the Source tab. Analysis results are held in memory for the request/browser session; nothing is persisted.
+Source previews are fetched separately from `raw.githubusercontent.com` (with an API fallback) only when you open the Source tab. Repository code and analysis results are held in memory for the request/browser session and are not persisted; PostgreSQL stores only account and session metadata.
 
 ## Project layout
 
@@ -98,19 +108,23 @@ src/
     *.tsx                  App shell, navigation, empty/error states
   lib/
     analyzer/              Import parsing, resolver, graph construction
-    auth/                  OAuth, PKCE, encrypted sessions, allowlists
+    auth/                  OAuth, PKCE, database sessions, allowlists
+    db/                    PostgreSQL pool, schema, and user helpers
     github/                URL parsing, archive download, metadata
     constants.ts           Languages, limits, exclusions
     types.ts               Shared contracts
     utils.ts               Formatting, adjacency, class helpers
   lib/__tests__/           Vitest unit tests
+scripts/
+  db-setup.mjs             Idempotent schema setup runner
 docs/
   AUTHENTICATION.md
+  DATABASE.md
   SUPPORTED-FILES.md
   LIMITATIONS.md
 ```
 
-Key stack: Next.js 16 (App Router), React 19, TypeScript 5.9, Tailwind CSS 4, React Three Fiber + Three.js, Drei, TypeScript Compiler API, fflate, prism-react-renderer, Vitest.
+Key stack: Next.js 16 (App Router), React 19, TypeScript 5.9, Tailwind CSS 4, React Three Fiber + Three.js, Drei, TypeScript Compiler API, fflate, prism-react-renderer, PostgreSQL (`pg`), Vitest.
 
 ## Graph behavior
 
@@ -128,7 +142,7 @@ Key stack: Next.js 16 (App Router), React 19, TypeScript 5.9, Tailwind CSS 4, Re
 - import extraction for static, re-export, CommonJS, dynamic, type-only, and self imports;
 - path resolution, extension substitution, aliases, `baseUrl`, and traversal rejection;
 - end-to-end graph construction from an in-memory file set (nodes, edges, groups, stats, warnings, progress);
-- authentication helpers: session sealing and expiry, OAuth state and PKCE, open-redirect rejection, profile/allowlist validation, and missing-config reporting.
+- authentication helpers: opaque session-token generation and hashing, cookie security, PostgreSQL URL validation, OAuth state and PKCE, open-redirect rejection, profile/allowlist validation, and missing-config reporting.
 
 ## Limits at a glance
 
@@ -147,10 +161,11 @@ Repositories above these limits still load with an explicit warning when possibl
 ## Privacy
 
 - Only **public** GitHub repositories are supported.
-- Google sign-in is required. LegacyLens receives only the verified email, display name, stable Google subject, and Google-hosted avatar needed for the session.
-- Google access and refresh tokens are never stored, and there are no analytics or third-party AI services.
-- Code is downloaded and analyzed in memory on the server; source text is not written to disk or a database.
-- GitHub credentials and the Google client secret stay in the server environment.
+- Google sign-in is required. LegacyLens stores the verified email, display name, stable Google subject, Google-hosted avatar, and session metadata in PostgreSQL.
+- The session cookie contains only a random token; the database stores its SHA-256 hash, never the raw token. Google access and refresh tokens are never stored.
+- There are no analytics or third-party AI services.
+- Code is downloaded and analyzed in memory on the server; repository source and analysis results are not written to disk or the database.
+- GitHub credentials, the Google client secret, and the database connection string stay in the server environment.
 
 ## License
 

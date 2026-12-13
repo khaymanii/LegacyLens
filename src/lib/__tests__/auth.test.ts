@@ -18,12 +18,15 @@ import {
   verifyOAuthState,
 } from "@/lib/auth/oauth-state";
 import {
-  createSessionToken,
-  readSessionToken,
+  generateSessionToken,
+  hashSessionToken,
+  isValidSessionToken,
   SESSION_TTL_SECONDS,
-} from "@/lib/auth/session-token";
+  sessionCookieOptions,
+} from "@/lib/auth/session-cookie";
 import type { AuthConfig, AuthUser } from "@/lib/auth/types";
 import { safeNextPath } from "@/lib/auth/url";
+import { getDatabaseUrl } from "@/lib/db/config";
 
 const SECRET = "a-secure-test-secret-that-is-long-enough";
 const USER: AuthUser = {
@@ -45,30 +48,56 @@ function config(overrides: Partial<AuthConfig> = {}): AuthConfig {
   };
 }
 
-describe("session tokens", () => {
-  it("round-trips a signed-in user", () => {
-    const token = createSessionToken(USER, SECRET, 1_000);
-    const session = readSessionToken(token, SECRET, 2_000);
+describe("server-side session tokens", () => {
+  it("generates opaque 256-bit tokens", () => {
+    const token = generateSessionToken();
 
-    expect(session?.user).toEqual(USER);
-    expect(session?.expiresAt).toBe(1_000 + SESSION_TTL_SECONDS * 1_000);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(isValidSessionToken(token)).toBe(true);
+    expect(isValidSessionToken("short")).toBe(false);
+    expect(isValidSessionToken(`${token}!`)).toBe(false);
   });
 
-  it("rejects expired, tampered, and wrong-secret tokens", () => {
-    const token = createSessionToken(USER, SECRET, 1_000);
-    const tampered = `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`;
+  it("hashes tokens for storage without retaining the raw value", () => {
+    const token = generateSessionToken();
+    const hash = hashSessionToken(token);
 
+    expect(hash).toMatch(/^[a-f0-9]{64}$/);
+    expect(hashSessionToken(token)).toBe(hash);
+    expect(hash).not.toContain(token);
+    expect(hashSessionToken(generateSessionToken())).not.toBe(hash);
+  });
+
+  it("uses a secure, HTTP-only cookie with a seven-day lifetime", () => {
+    expect(sessionCookieOptions("http://localhost:3000")).toMatchObject({
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+      path: "/",
+      maxAge: SESSION_TTL_SECONDS,
+    });
+    expect(sessionCookieOptions("https://legacylens.example").secure).toBe(
+      true,
+    );
+  });
+});
+
+describe("database configuration", () => {
+  it("accepts PostgreSQL connection strings", () => {
+    const url = "postgres://user:pass@localhost:5432/legacylens";
+    expect(getDatabaseUrl({ DATABASE_URL: url })).toBe(url);
     expect(
-      readSessionToken(token, SECRET, 1_000 + SESSION_TTL_SECONDS * 1_000 + 1),
-    ).toBeNull();
-    expect(readSessionToken(tampered, SECRET, 2_000)).toBeNull();
-    expect(readSessionToken(token, `${SECRET}-wrong`, 2_000)).toBeNull();
-    expect(readSessionToken("not-a-token", SECRET, 2_000)).toBeNull();
+      getDatabaseUrl({ DATABASE_URL: "postgresql://localhost/legacylens" }),
+    ).toBe("postgresql://localhost/legacylens");
   });
 
-  it("rejects tokens issued implausibly far in the future", () => {
-    const token = createSessionToken(USER, SECRET, 10_000_000);
-    expect(readSessionToken(token, SECRET, 0)).toBeNull();
+  it("rejects missing, malformed, or non-PostgreSQL URLs", () => {
+    expect(getDatabaseUrl({})).toBeNull();
+    expect(getDatabaseUrl({ DATABASE_URL: "   " })).toBeNull();
+    expect(getDatabaseUrl({ DATABASE_URL: "not a url" })).toBeNull();
+    expect(
+      getDatabaseUrl({ DATABASE_URL: "mysql://localhost/legacylens" }),
+    ).toBeNull();
   });
 });
 
@@ -216,6 +245,7 @@ describe("auth configuration", () => {
       GOOGLE_CLIENT_ID: "client.apps.googleusercontent.com",
       GOOGLE_CLIENT_SECRET: "client-secret",
       AUTH_SECRET: SECRET,
+      DATABASE_URL: "postgres://legacylens:legacylens@localhost:5432/legacylens",
       AUTH_URL: "http://localhost:3000/",
       AUTH_ALLOWED_EMAILS: "Dev@Example.com, teammate@example.com",
       AUTH_ALLOWED_DOMAINS: "@example.com, other.example",
@@ -245,6 +275,7 @@ describe("auth configuration", () => {
       "GOOGLE_CLIENT_ID",
       "GOOGLE_CLIENT_SECRET",
       "AUTH_SECRET",
+      "DATABASE_URL",
       "AUTH_URL",
     ]);
   });
@@ -264,6 +295,7 @@ describe("auth configuration", () => {
       GOOGLE_CLIENT_ID: "client.apps.googleusercontent.com",
       GOOGLE_CLIENT_SECRET: "client-secret",
       AUTH_SECRET: SECRET,
+      DATABASE_URL: "postgres://legacylens:legacylens@localhost:5432/legacylens",
       AUTH_URL: "https://example.com/app",
       AUTH_ALLOWED_EMAILS: "dev@example.com, not-an-email",
     });
