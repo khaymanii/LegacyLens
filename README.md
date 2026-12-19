@@ -31,7 +31,8 @@ Paste a repository URL, watch deterministic analysis stream in, then explore how
 npm install
 cp .env.example .env.local
 # Fill in GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and AUTH_SECRET.
-# DATABASE_URL defaults to the local Docker Compose database.
+# For the Docker Compose database below, set:
+# DATABASE_URL=postgres://legacylens:legacylens@localhost:55432/legacylens
 
 docker compose up -d   # start local PostgreSQL; skip if you have your own
 npm run db:setup       # create the users and sessions tables
@@ -166,6 +167,116 @@ Repositories above these limits still load with an explicit warning when possibl
 - There are no analytics or third-party AI services.
 - Code is downloaded and analyzed in memory on the server; repository source and analysis results are not written to disk or the database.
 - GitHub credentials, the Google client secret, and the database connection string stay in the server environment.
+
+## Contributing
+
+Contributions are welcome — bug reports, documentation fixes, tests, and code. LegacyLens is maintained in the open at [github.com/khaymanii/LegacyLens](https://github.com/khaymanii/LegacyLens); this section is the short version of how to get involved.
+
+### Ways to contribute
+
+- **Report a bug** — open an issue with the steps to reproduce, what you expected vs. what happened, the repository URL you analyzed, and your browser/OS/Node.js versions. For graph problems, name the file and the import you expected to see (or not see).
+- **Request a feature** — open an issue describing the problem it solves. For anything larger than a small fix, please discuss it in an issue before writing code so effort isn't duplicated.
+- **Fix or build something** — follow the setup and pull-request flow below. Small, focused fixes (docs, tests, typos, small bugs) are welcome without prior discussion.
+- **Improve documentation** — setup instructions, the guides in `docs/`, and comments that explain *why* code works the way it does are all valuable contributions.
+- **Report a security issue privately** — please do **not** open a public issue for authentication, session, or secret-handling vulnerabilities. Contact the maintainers privately (GitHub security advisories on this repository) so a fix can ship before disclosure.
+
+Before starting work, skim the existing issues and pull requests to avoid duplicating effort.
+
+### Development setup
+
+You need Node.js 20.9+ and npm 10+ (see [Requirements](#requirements)).
+
+1. **Fork and clone** the repository, then install dependencies:
+
+   ```bash
+   git clone https://github.com/<your-username>/LegacyLens.git
+   cd LegacyLens
+   npm install
+   ```
+
+2. **Create your environment file** and fill in the required values:
+
+   ```bash
+   cp .env.example .env.local   # Windows PowerShell: Copy-Item .env.example .env.local
+   ```
+
+   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_SECRET` (32+ random characters), and `DATABASE_URL` are required. Every variable is documented in [Configuration](#configuration). **Never commit `.env.local` or any real secret.**
+
+3. **Set up Google sign-in for local testing.** LegacyLens requires Google login, so create a Google Cloud **Web application** OAuth client and register this exact redirect URI:
+
+   ```text
+   http://localhost:3000/api/auth/google/callback
+   ```
+
+   If your OAuth consent screen stays in **Testing** mode, add your own Google account as a test user or sign-in will be rejected. The full walkthrough — consent screen, allowlists (`AUTH_ALLOWED_EMAILS` / `AUTH_ALLOWED_DOMAINS`), and production notes — is in [Google authentication](docs/AUTHENTICATION.md).
+
+4. **Provide a PostgreSQL database** — pick one:
+
+   **Option A: local Docker Compose (fastest)**
+
+   ```bash
+   docker compose up -d
+   ```
+   ```text
+   DATABASE_URL=postgres://legacylens:legacylens@localhost:55432/legacylens
+   ```
+   If host port `55432` is already in use on your machine, change the published port in `docker-compose.yml` **and** the port in `DATABASE_URL` to the same free port.
+
+   **Option B: your own hosted Postgres branch (e.g. Neon)**
+
+   Create a project/branch at [neon.tech](https://neon.tech), copy its connection string, and append `?sslmode=require`:
+
+   ```text
+   DATABASE_URL=postgres://<user>:<password>@<host>/<database>?sslmode=require
+   ```
+
+   Using a separate branch per contributor or pull request keeps schema experiments from colliding.
+
+   Either way, create the tables once:
+
+   ```bash
+   npm run db:setup
+   ```
+
+5. **Run the app**:
+
+   ```bash
+   npm run dev
+   ```
+
+   Open <http://localhost:3000>, sign in with Google, and paste a small public repository (for example `https://github.com/expressjs/express`) to confirm analysis, search, and the source inspector work end to end.
+
+### Making changes
+
+- **Branch naming:** `feat/<short-description>`, `fix/<short-description>`, `docs/<short-description>`, or `test/<short-description>`. Keep each pull request focused on a single concern.
+- **Follow the core principle:** LegacyLens never invents relationships. Every graph edge must come from a real import-like construct parsed from source with the TypeScript compiler API — please don't add heuristic or AI-inferred dependencies. If a pattern can't be resolved deterministically, surface it as a warning instead (see [Limitations](docs/LIMITATIONS.md)).
+- **Match existing patterns:** server-side analysis and auth logic lives in `src/lib/`, UI in `src/components/`, routes in `src/app/`. Reuse the helpers and types already there rather than introducing parallel abstractions.
+- **Add or update tests** for analyzer, resolver, GitHub parsing, and auth changes. Tests live in `src/lib/__tests__/` and run with Vitest.
+- **Be careful with auth changes.** OAuth state/PKCE validation, allowlists, session hashing, and `AUTH_URL` handling are security-sensitive; read [Google authentication](docs/AUTHENTICATION.md) first and add test coverage for both the happy path and the rejection path.
+- **Public data only:** the analyzer intentionally supports public GitHub repositories only. Don't add features that require private-repo credentials without discussing them in an issue first.
+
+### Pull request process
+
+1. Branch from `main` and make your change.
+2. Run the local checks below and make sure they pass.
+3. Push your branch to your fork and open a pull request against `main` with:
+   - what changed and why,
+   - how you tested it (commands you ran; a screenshot or short recording for UI changes),
+   - any follow-up issues it relates to (`Fixes #123`).
+4. Respond to review feedback with follow-up commits; maintainers may ask for smaller, split-up changes.
+5. Use clear commit messages (for example `feat: highlight entry-point dependencies` or `fix: resolve directory index imports`).
+
+### Local checks before opening a PR
+
+```bash
+npm test             # Vitest unit tests
+npm run typecheck    # TypeScript type check (tsc --noEmit)
+npm run build        # production build
+```
+
+All three should pass. If `npm run db:setup` or sign-in misbehaves locally, the [Database](docs/DATABASE.md) and [Google authentication](docs/AUTHENTICATION.md) guides cover the common causes (wrong port, missing redirect URI, consent screen still in Testing mode).
+
+Thank you for helping people see their codebases more clearly.
 
 ## License
 
